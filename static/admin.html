@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Registro · Brújula ISC</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    body { display: block; overflow-y: auto; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h2 { font: 700 1.15rem/1.2 var(--font-display); margin: 1.75rem 0 .6rem; }
+    .login { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .login input { padding: .6rem .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); min-width: 260px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+    .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; }
+    .stat b { display: block; font: 700 1.6rem/1.1 var(--font-display); }
+    .stat span { color: var(--muted); font-size: .85rem; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .9rem; }
+    th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 700; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    details.sesion { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: .5rem; padding: .5rem .8rem; }
+    details.sesion summary { cursor: pointer; }
+    .turno { padding: .35rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+    .turno .texto { white-space: pre-wrap; display: block; margin-top: .15rem; }
+    .turno .meta { color: var(--muted); font-size: .78rem; }
+    .err { color: var(--danger); }
+    .tag { background: var(--mark-soft); border-radius: 4px; padding: 0 .3rem; font-size: .78rem; margin-right: .25rem; }
+    .caja { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; }
+    .caja h3 { margin: 0 0 .1rem; font-size: .98rem; }
+    .caja .sub { margin: 0 0 .6rem; color: var(--muted); font-size: .8rem; }
+    .hbar { display: grid; grid-template-columns: minmax(90px, 38%) 1fr 2.5rem; gap: .5rem; align-items: center; font-size: .86rem; padding: .18rem 0; }
+    .hbar .track { height: 10px; }
+    .hbar .fill { height: 100%; background: var(--done); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .hbar .val { text-align: right; font-variant-numeric: tabular-nums; }
+    .cols { width: 100%; height: auto; display: block; overflow: visible; }
+    .cols .bar { fill: var(--done); }
+    .cols .bar:hover, .cols .hit:hover + .bar { fill: var(--ink); }
+    .cols .grid { stroke: var(--line); stroke-width: 1; }
+    .cols text { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }
+    .vacio { color: var(--muted); font-size: .88rem; }
+    @media (max-width: 700px) { .two { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="brand" style="margin-bottom:1rem">
+      <span class="brand-mark" aria-hidden="true">🧭</span>
+      <div><h1>Registro de conversaciones</h1><p>Brújula ISC · datos anónimos</p></div>
+    </header>
+
+    <form class="login" id="login">
+      <label for="token" class="sr-only">Token de administración</label>
+      <input id="token" type="password" placeholder="Token de administración" autocomplete="current-password" required>
+      <button class="primary" type="submit">Ver registro</button>
+      <a class="ghost" id="csv" href="#" hidden style="text-decoration:none;color:var(--ink)">Descargar CSV</a>
+      <span id="msg" class="err" aria-live="polite"></span>
+    </form>
+
+    <div id="contenido" hidden>
+      <h2>Resumen</h2>
+      <div class="stats" id="stats"></div>
+      <h2>Cuándo lo usan</h2>
+      <div class="two">
+        <div class="caja"><h3>Preguntas por día</h3><p class="sub">Últimos 14 días</p><div id="porDia"></div></div>
+        <div class="caja"><h3>Preguntas por hora del día</h3><p class="sub" id="zona">Hora local</p><div id="porHora"></div></div>
+      </div>
+      <h2>Qué preguntan</h2>
+      <div class="two">
+        <div class="caja"><h3>Respuestas por tema</h3><p class="sub">Según la herramienta usada</p><div id="temas"></div></div>
+        <div class="caja"><h3>Herramientas usadas</h3><p class="sub">Veces que el modelo llamó a cada una</p><div id="herramientas"></div></div>
+      </div>
+      <h2>Desde dónde</h2>
+      <div class="two">
+        <div class="caja"><h3>Conversaciones por dispositivo</h3><p class="sub">Incluye scripts de prueba</p><div id="dispositivos"></div></div>
+        <div class="caja"><h3>Sistema y navegador</h3><p class="sub">Sólo personas, sin scripts</p><div id="sistemas"></div><div id="navegadores" style="margin-top:.6rem"></div></div>
+      </div>
+      <h2>Respuestas marcadas como no útiles</h2>
+      <div id="malas"></div>
+      <h2>Respuestas por intención</h2>
+      <div class="caja"><div id="intenciones"></div></div>
+      <h2>Últimas conversaciones</h2>
+      <div id="sesiones"></div>
+    </div>
+  </div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fecha = (iso) => new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" });
+let token = "";
+try { token = sessionStorage.getItem("brujula.admin") || ""; } catch {}
+
+// barras horizontales: una sola serie -> un solo color, valor como texto, sin leyenda
+function barras(el, obj) {
+  const filas = Object.entries(obj || {});
+  if (!filas.length) { el.innerHTML = '<p class="vacio">Sin datos todavía.</p>'; return; }
+  const max = Math.max(...filas.map(([, v]) => v));
+  el.innerHTML = filas.map(([k, v]) => `<div class="hbar" title="${esc(k)}: ${v}">
+    <span>${esc(k)}</span><span class="track"><span class="fill" style="display:block;width:${(100 * v / max).toFixed(1)}%"></span></span>
+    <span class="val">${v}</span></div>`).join("");
+}
+
+// columnas en SVG: x = día u hora, y = preguntas; tooltip nativo por columna
+function columnas(el, datos, etiqueta, cadaN, titulo) {
+  const W = 480, H = 170, izq = 28, abajo = 22, arriba = 8;
+  const max = Math.max(1, ...datos.map((d) => d.preguntas));
+  const paso = Math.max(1, Math.ceil(max / 4)), tope = paso * Math.ceil(max / paso);
+  const ancho = (W - izq) / datos.length, barra = Math.max(3, ancho - 4);
+  const y = (v) => arriba + (H - abajo - arriba) * (1 - v / tope);
+  let svg = `<svg class="cols" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
+  for (let v = 0; v <= tope; v += paso) svg += `<line class="grid" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  datos.forEach((d, i) => {
+    const x = izq + i * ancho + (ancho - barra) / 2, alto = y(0) - y(d.preguntas), r = Math.min(4, barra / 2);
+    const tip = `<title>${esc(etiqueta(d, true))}: ${d.preguntas} pregunta${d.preguntas === 1 ? "" : "s"}</title>`;
+    svg += `<rect class="hit" x="${izq + i * ancho}" y="${arriba}" width="${ancho}" height="${H - abajo - arriba}" fill="transparent">${tip}</rect>`;
+    if (d.preguntas > 0) svg += `<path class="bar" d="M${x} ${y(0)}V${y(d.preguntas) + r}q0 -${r} ${r} -${r}h${barra - 2 * r}q${r} 0 ${r} ${r}V${y(0)}z">${tip}</path>`;
+    if (i % cadaN === 0) svg += `<text x="${x + barra / 2}" y="${H - 6}" text-anchor="middle">${esc(etiqueta(d, false))}</text>`;
+  });
+  el.innerHTML = svg + "</svg>";
+}
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const diaCorto = (d, largo) => { const [a, m, dd] = d.fecha.split("-").map(Number); const f = new Date(a, m - 1, dd);
+  return largo ? f.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" }) : `${DIAS[f.getDay()]} ${dd}`; };
+const hora = (d, largo) => largo ? `${d.hora}:00 a ${d.hora}:59` : `${d.hora}h`;
+
+async function cargar() {
+  const r = await fetch("/api/admin/resumen", { headers: { "X-Admin-Token": token } });
+  if (!r.ok) { $("#msg").textContent = (await r.json().catch(() => ({}))).detail || "Error"; $("#contenido").hidden = true; return; }
+  try { sessionStorage.setItem("brujula.admin", token); } catch {}
+  $("#msg").textContent = "";
+  const { resumen: s, sesiones } = await r.json();
+  const tarjetas = [
+    ["Conversaciones", s.sesiones], ["Visitantes distintos", s.visitantes], ["Preguntas", s.preguntas],
+    ["Cerradas con despedida o botón", s.sesiones_cerradas],
+    ["Tiempo medio (consultas)", s.latencia_promedio_ms ? (s.latencia_promedio_ms / 1000).toFixed(1) + " s" : "—"],
+    ["Valoradas útiles", s.valoraciones.utiles], ["Valoradas no útiles", s.valoraciones.no_utiles], ["Errores", s.errores],
+  ];
+  $("#stats").innerHTML = tarjetas.map(([t, v]) => `<div class="stat"><b>${esc(v)}</b><span>${t}</span></div>`).join("");
+  columnas($("#porDia"), s.por_dia, diaCorto, 2, "Preguntas por día, últimos 14 días");
+  columnas($("#porHora"), s.por_hora, hora, 3, "Preguntas por hora del día");
+  $("#zona").textContent = `Hora local (${s.zona_horaria})`;
+  barras($("#temas"), s.por_tema);
+  barras($("#herramientas"), s.por_herramienta);
+  barras($("#dispositivos"), s.por_dispositivo);
+  barras($("#sistemas"), s.por_sistema);
+  barras($("#navegadores"), s.por_navegador);
+  barras($("#intenciones"), s.por_intencion);
+  $("#malas").innerHTML = s.mal_valoradas.length ? `<table><tr><th>Pregunta</th><th>Respuesta</th><th>Tema</th><th>Fecha</th></tr>${
+    s.mal_valoradas.map((m) => `<tr><td>${esc(m.pregunta)}</td><td>${esc((m.respuesta || "").slice(0, 220))}${(m.respuesta || "").length > 220 ? "…" : ""}</td><td>${esc(m.tema)}</td><td>${fecha(m.ts)}</td></tr>`).join("")}</table>`
+    : '<p class="vacio">Ninguna respuesta ha sido marcada como no útil.</p>';
+  $("#sesiones").innerHTML = sesiones.map((x) => `
+    <details class="sesion"><summary>${fecha(x.creada)} · ${x.mensajes} mensajes · ${esc(x.dispositivo || "sin dato")}${x.sistema && x.sistema !== "—" ? ` (${esc(x.sistema)}, ${esc(x.navegador)})` : ""} ${x.cerrada ? "· cerrada" : ""} <span class="meta">· ${esc(x.id.slice(0, 8))}</span></summary>
+      ${x.conversacion.map((m) => `<div class="turno"><div class="meta">${m.rol === "user" ? "Usuario" : "Brújula"} · ${fecha(m.ts)}
+        ${m.tema ? `<span class="tag">${esc(m.tema)}</span>` : m.intencion ? `<span class="tag">${esc(m.intencion)}</span>` : ""}${m.herramientas.map((h) => `<span class="tag">${esc(h)}</span>`).join("")}
+        ${m.latencia_ms != null && m.rol === "assistant" ? `· ${(m.latencia_ms / 1000).toFixed(1)} s` : ""}
+        ${m.valor === 1 ? "· 👍" : m.valor === -1 ? "· 👎" : ""}</div>
+        ${m.error ? `<span class="err texto">Error: ${esc(m.error)}</span>` : `<span class="texto">${esc(m.contenido)}</span>`}</div>`).join("")}
+    </details>`).join("") || "<p>Aún no hay conversaciones.</p>";
+  $("#contenido").hidden = false;
+  $("#csv").hidden = false;
+}
+
+$("#login").addEventListener("submit", (e) => { e.preventDefault(); token = $("#token").value.trim(); cargar(); });
+$("#csv").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/api/admin/export.csv", { headers: { "X-Admin-Token": token } });
+  if (!r.ok) return;
+  const url = URL.createObjectURL(await r.blob());
+  Object.assign(document.createElement("a"), { href: url, download: "brujula-conversaciones.csv" }).click();
+  URL.revokeObjectURL(url);
+});
+if (token) { $("#token").value = token; cargar(); }
+</script>
+</body>
+</html>
