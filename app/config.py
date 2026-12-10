@@ -10,7 +10,9 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 NUM_CTX = int(os.getenv("NUM_CTX", "12288"))
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.2"))
-OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "180"))
+OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "280"))   # menor que proxy_read_timeout de Nginx (300 s)
+NUM_THREAD = int(os.getenv("NUM_THREAD", "0"))                # 0 = lo decide Ollama; en VPS, el número de vCPU
+NUM_PREDICT = int(os.getenv("NUM_PREDICT", "350"))            # tope de tokens por respuesta
 _ka = os.getenv("OLLAMA_KEEP_ALIVE", "-1")          # -1 = dejar el modelo siempre cargado en RAM
 KEEP_ALIVE = int(_ka) if _ka.lstrip("-").isdigit() else _ka
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
+import logging
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -14,7 +16,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from . import config, db
-from .agent import OllamaError, responder
+from .agent import OllamaError, precalentar, responder
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 from .intents import clasificar
 from .tools import FUNCIONES, RETICULA
 
@@ -24,7 +28,9 @@ UUID_RE = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 @asynccontextmanager
 async def ciclo(_: FastAPI):
     db.iniciar()
+    tarea = asyncio.create_task(precalentar())   # deja el prompt fijo en la caché de Ollama
     yield
+    tarea.cancel()
 
 
 app = FastAPI(title="Brújula ISC", version="2.0.0", lifespan=ciclo,
@@ -132,7 +138,10 @@ async def chat(body: ChatIn, request: Request):
         db.guardar_mensaje(body.session_id, "assistant", "", intencion="consulta",
                            latencia_ms=int((time.perf_counter() - inicio) * 1000),
                            modelo=config.OLLAMA_MODEL, error=str(exc)[:500])
-        raise HTTPException(503, "El modelo no está disponible en este momento. Intenta de nuevo en un minuto.")
+        tardo = "Tiempo de espera" in str(exc)
+        raise HTTPException(503, "El asistente tardó demasiado en responder. Intenta de nuevo con una pregunta "
+                                 "más corta." if tardo else
+                                 "El modelo no está disponible en este momento. Intenta de nuevo en un minuto.")
 
     ms = int((time.perf_counter() - inicio) * 1000)
     mid = db.guardar_mensaje(body.session_id, "assistant", r["respuesta"], intencion="consulta",

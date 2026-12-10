@@ -239,9 +239,11 @@ def recomendar_especialidad(intereses: Any = None) -> dict:
 _GENERAL = set(rag.tokens("de que trata descripcion resumen sobre explica explicame cuentame informacion acerca"))
 
 
-def _frag(f: dict) -> dict:
-    return {"materia": f["materia"], "clave": f["clave"], "semestre": f["semestre"], "seccion": f["seccion"],
-            "unidad": f["unidad"], "texto": f["texto"][:1200], "programa_oficial": f["url"]}
+def _frag(f: dict, largo: int = 700) -> dict:
+    d = {"materia": f["materia"], "seccion": f["seccion"], "texto": f["texto"][:largo]}
+    if f["unidad"]:
+        d["unidad"] = f["unidad"]
+    return d
 
 
 def buscar_en_programas(consulta: str = "", materia: str | None = None, seccion: str | None = None) -> dict:
@@ -267,26 +269,25 @@ def buscar_en_programas(consulta: str = "", materia: str | None = None, seccion:
     claves = {m["clave"]} if m else None
     pregunta = set(rag.tokens(consulta)) - _GENERAL - (set(rag.tokens(m["nombre"])) if m else set())
 
+    largo = 700
     if m and sec == "Temario":                               # temario completo y en orden
-        frags = ind.seccion_completa(m["clave"], "Temario")
+        frags, largo = ind.seccion_completa(m["clave"], "Temario", 2600), 900
     elif m and not pregunta and not sec:                     # "¿de qué trata X?"
-        frags = ind.seccion_completa(m["clave"], "Presentación", 1600) + \
-            ind.seccion_completa(m["clave"], "Competencias a desarrollar", 800) + \
-            ind.seccion_completa(m["clave"], "Temario", 2600)
+        frags = ind.seccion_completa(m["clave"], "Presentación", 700) + \
+            ind.seccion_completa(m["clave"], "Temario", 1800)
     else:
-        frags = ind.buscar(consulta or (m["nombre"] if m else ""), claves, sec, k=5)
+        frags = ind.buscar(consulta or (m["nombre"] if m else ""), claves, sec, k=4)
         if not frags and sec:
-            frags = ind.buscar(consulta, claves, None, k=5)
+            frags = ind.buscar(consulta, claves, None, k=4)
     if not frags:
         return {"fragmentos": [], "programa_oficial": m.get("programa_url") if m else None,
                 "instruccion": "No se encontró en los programas oficiales. Dilo con claridad; no inventes contenido."}
     materias = list(dict.fromkeys(f["materia"] for f in frags))
     return {
-        "fragmentos": [_frag(f) for f in frags],
+        "fragmentos": [_frag(f, largo) for f in frags],
         "materias_en_resultados": materias,
-        "instruccion": ("Responde SÓLO con lo que dicen estos fragmentos del programa oficial. Indica la sección "
-                        "(y la unidad, si aplica) de donde sale cada dato. No agregues temas que no aparezcan. "
-                        "Al final comparte la liga del programa oficial."),
+        "programas_oficiales": {f["materia"]: f["url"] for f in frags},
+        "instruccion": "Responde SÓLO con estos fragmentos; cita sección y unidad; no agregues temas; da la liga.",
     }
 
 
@@ -301,7 +302,7 @@ FUNCIONES = {
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "consultar_reticula",
-        "description": "Consulta la retícula oficial de ISC: materias de un semestre, datos de una materia (clave, créditos, semestre) o el resumen de créditos de la carrera. Úsala SIEMPRE que pregunten por materias, semestres o créditos.",
+        "description": "Materias de un semestre, datos de una materia (clave, créditos, semestre) o resumen de créditos de la carrera.",
         "parameters": {"type": "object", "properties": {
             "semestre": {"type": "integer", "description": "Número de semestre (1 a 10)."},
             "materia": {"type": "string", "description": "Nombre o clave de una materia."},
@@ -309,32 +310,32 @@ TOOL_SCHEMAS = [
     }},
     {"type": "function", "function": {
         "name": "calcular_avance",
-        "description": "Calcula créditos aprobados, porcentaje de avance, materias pendientes y si cumple requisitos de servicio social y residencia.",
+        "description": "Créditos aprobados, porcentaje, pendientes y requisitos de servicio social y residencia.",
         "parameters": {"type": "object", "properties": {
-            "materias_aprobadas": {"type": "array", "items": {"type": "string"}, "description": "Nombres o claves de materias aprobadas sueltas (incluye las de especialidad)."},
-            "semestres_completos": {"type": "array", "items": {"type": "integer"}, "description": "Semestres aprobados por completo, p. ej. [1,2,3]."},
-            "servicio_social": {"type": "boolean", "description": "¿Ya acreditó el servicio social?"},
-            "residencia": {"type": "boolean", "description": "¿Ya acreditó la residencia profesional?"},
-            "actividades_complementarias": {"type": "boolean", "description": "¿Ya tiene los 5 créditos complementarios?"},
-            "creditos_especialidad": {"type": "integer", "description": "Sólo si cursó materias de una especialidad ANTERIOR que no están en la retícula: sus créditos (0 a 25)."},
+            "materias_aprobadas": {"type": "array", "items": {"type": "string"}, "description": "Materias aprobadas sueltas."},
+            "semestres_completos": {"type": "array", "items": {"type": "integer"}, "description": "Semestres aprobados completos, p. ej. [1,2,3]."},
+            "servicio_social": {"type": "boolean", "description": "Servicio social acreditado."},
+            "residencia": {"type": "boolean", "description": "Residencia acreditada."},
+            "actividades_complementarias": {"type": "boolean", "description": "5 créditos complementarios acreditados."},
+            "creditos_especialidad": {"type": "integer", "description": "Sólo créditos de una especialidad ANTERIOR (0 a 25)."},
         }},
     }},
     {"type": "function", "function": {
         "name": "recomendar_especialidad",
-        "description": "Explica la especialidad vigente (Tecnologías de la Inteligencia Artificial) y qué perfil profesional encaja mejor con los intereses del estudiante.",
+        "description": "Especialidad vigente y perfil profesional afín a los intereses del estudiante.",
         "parameters": {"type": "object", "properties": {
-            "intereses": {"type": "array", "items": {"type": "string"}, "description": "Temas que le gustan, p. ej. ['robótica', 'inteligencia artificial']."},
+            "intereses": {"type": "array", "items": {"type": "string"}, "description": "Temas que le gustan, p. ej. ['robótica', 'IA']."},
         }, "required": ["intereses"]},
     }},
     {"type": "function", "function": {
         "name": "buscar_en_programas",
-        "description": "Busca en los PDF de los programas oficiales de las materias. Úsala SIEMPRE que pregunten de qué trata una materia, su temario, unidades, temas, competencias, prácticas, proyecto, evaluación o bibliografía, o en qué materia se ve un tema.",
+        "description": "Busca en los PDF de los programas oficiales: de qué trata una materia, temario, competencias, prácticas, evaluación, bibliografía, o en qué materia se ve un tema.",
         "parameters": {"type": "object", "properties": {
-            "consulta": {"type": "string", "description": "La pregunta o el tema a buscar, p. ej. 'redes neuronales convolucionales'."},
-            "materia": {"type": "string", "description": "Materia concreta, si la pregunta es sobre una. Omítela para buscar en todas."},
+            "consulta": {"type": "string", "description": "Pregunta o tema a buscar."},
+            "materia": {"type": "string", "description": "Materia, si la pregunta es sobre una."},
             "seccion": {"type": "string", "enum": ["temario", "presentacion", "competencias", "previas", "practicas",
                                                     "proyecto", "evaluacion", "bibliografia", "actividades"],
-                        "description": "Sección del programa, si la pregunta pide una en particular."},
+                        "description": "Sección pedida, si aplica."},
         }, "required": ["consulta"]},
     }},
 ]

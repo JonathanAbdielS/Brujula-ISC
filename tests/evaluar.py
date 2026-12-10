@@ -112,10 +112,16 @@ def preguntar(cliente: httpx.Client, url: str, sid: str, historial: list[dict]) 
 def evaluar(caso: dict, url: str, cliente: httpx.Client) -> dict:
     sid, historial, inicio = str(uuid.uuid4()), [], time.perf_counter()
     data: dict = {}
-    for turno in caso["turnos"]:
-        historial.append({"role": "user", "content": turno})
-        data = preguntar(cliente, url, sid, historial)
-        historial.append({"role": "assistant", "content": data.get("respuesta", "")})
+    try:
+        for turno in caso["turnos"]:
+            historial.append({"role": "user", "content": turno})
+            data = preguntar(cliente, url, sid, historial)
+            historial.append({"role": "assistant", "content": data.get("respuesta", "")})
+    except Exception as exc:                     # un error no detiene la verificación: cuenta como falla
+        detalle = exc.response.json().get("detail", "") if isinstance(exc, httpx.HTTPStatusError) else ""
+        return {**caso, "respuesta": "", "herramientas_usadas": [], "intencion_obtenida": None,
+                "segundos": round(time.perf_counter() - inicio, 1), "ok": False,
+                "fallas": [f"error {type(exc).__name__} {detalle}".strip()]}
     segundos = round(time.perf_counter() - inicio, 1)
 
     texto = normalizar(data.get("respuesta", ""))
@@ -156,7 +162,8 @@ def main() -> int:
     url = args.url.rstrip("/")
 
     resultados = []
-    with httpx.Client(timeout=300) as cliente:
+    print("Cada pregunta al modelo puede tardar de 20 s a 2 min en CPU. Ten paciencia.\n")
+    with httpx.Client(timeout=330) as cliente:
         for i, caso in enumerate(CASOS, 1):
             print(f"[{i:2}/{len(CASOS)}] {' → '.join(caso['turnos'])[:70]:70} ", end="", flush=True)
             r = evaluar(caso, url, cliente)

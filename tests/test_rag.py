@@ -41,8 +41,9 @@ def test_de_que_trata_devuelve_presentacion_y_temario(indice):
     r = tools.buscar_en_programas("¿De qué trata Visión Artificial?", "Visión Artificial")
     secciones = [f["seccion"] for f in r["fragmentos"]]
     assert secciones[0] == "Presentación" and secciones.count("Temario") == 5
-    assert r["fragmentos"][0]["programa_oficial"].startswith("https://www.cdguzman.tecnm.mx/")
+    assert r["programas_oficiales"]["Visión Artificial"].startswith("https://www.cdguzman.tecnm.mx/")
     assert "SÓLO" in r["instruccion"]
+    assert sum(len(f["texto"]) for f in r["fragmentos"]) <= 2600     # resultado compacto: rápido en CPU
 
 
 def test_busqueda_entre_todas_las_materias(indice):

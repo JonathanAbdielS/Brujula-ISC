@@ -161,7 +161,11 @@ async function enviar(texto, forzar = null) {
   const pregunta = { role: "user", content: texto };
   conv.push(pregunta);
   pintar(pregunta);
-  const typing = agregar("bot", '<span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="sr-only">Pensando</span>', "typing");
+  const typing = agregar("bot", '<span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="espera" aria-live="polite"></span>', "typing");
+  const avisos = [
+    setTimeout(() => { typing.querySelector(".espera").textContent = "Pensando… el modelo corre en un servidor propio, sin GPU."; }, 6000),
+    setTimeout(() => { typing.querySelector(".espera").textContent = "Consultando las fuentes… puede tardar hasta un minuto."; }, 25000),
+  ];
 
   try {
     const r = await fetch("/api/chat", {
@@ -182,6 +186,7 @@ async function enviar(texto, forzar = null) {
     conv.pop(); // que el mensaje fallido no contamine el contexto
     escribir(K_CONV, conv);
   } finally {
+    avisos.forEach(clearTimeout);
     ocupado = false; calcBtn.disabled = false;
     if (!terminada) { sendBtn.disabled = false; input.focus(); }
   }

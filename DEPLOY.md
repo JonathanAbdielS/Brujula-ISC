@@ -149,6 +149,33 @@ Guárdalas en `docs/capturas/` y súbelas al repositorio.
 
 ---
 
+## Actualizar a la versión 3.1 (velocidad en CPU)
+
+Corrige el error 503 por tiempo de espera: *prompt* más corto, prefijo en la caché de Ollama al arrancar, resultados del RAG más compactos, tope de tokens por respuesta y espera de 280 s.
+
+**En tu computadora:** copia el contenido de `brujula-isc-v3.1.zip` encima de tu repositorio y haz `git add .`, `git commit -m "v3.1: velocidad en CPU"` y `git push`.
+
+**En la VPS:**
+
+1. `cd /opt/brujula-isc && git pull`
+2. `nano .env` y deja así estas líneas (cámbialas o agrégalas):
+   ```
+   OLLAMA_TIMEOUT=280
+   NUM_THREAD=8
+   NUM_PREDICT=350
+   ```
+   `NUM_THREAD` debe ser el número que da el comando `nproc`.
+3. `pm2 restart brujula-isc`
+4. Espera a que el prompt quede en caché (de 1 a 3 minutos):
+   ```bash
+   pm2 logs brujula-isc --lines 30
+   ```
+   Cuando aparezca `Prompt precalentado en Ollama`, sal con Ctrl+C.
+5. No hagas pruebas con `curl` directo a Ollama mientras usas el bot: Ollama atiende una petición a la vez y una petición ajena saca el prompt de la caché.
+6. `venv/bin/python tests/evaluar.py` y pégame la salida.
+
+---
+
 ## Actualizar a la versión 3 (RAG y monitoreo)
 
 La versión 3 agrega la búsqueda en los PDF de los programas oficiales (RAG), la verificación que quita materias inventadas y el monitoreo por dispositivo, tema, día y hora. Tu base de datos se migra sola, sin perder conversaciones.
@@ -301,6 +328,7 @@ Los cambios en `data/` (retícula, trámites, perfiles) también requieren `pm2 
 |---|---|---|
 | Sigue apareciendo la página de Hestia | La plantilla no se aplicó | Repite el paso 5 y revisa que el campo correcto diga `brujula` |
 | **502 Bad Gateway** | La app no está corriendo | `pm2 logs brujula-isc` y `pm2 restart brujula-isc` |
+| **503** "El asistente tardó demasiado" | El modelo tardó más de `OLLAMA_TIMEOUT` | Espera el `Prompt precalentado` tras reiniciar, sube `NUM_THREAD` a `nproc` o usa `qwen2.5:3b` |
 | **504 Gateway Timeout** | El modelo tardó más de 300 s | Usa `qwen2.5:3b` o revisa la carga con `htop` |
 | El bot dice que no puede describir el contenido de una materia | No se construyó el índice RAG | Paso 7 de la versión 3 y `pm2 restart brujula-isc` |
 | "El modelo no está disponible" en el chat | Ollama detenido o modelo sin descargar | `systemctl status ollama`, `ollama list`, `ollama pull qwen2.5:7b` |
