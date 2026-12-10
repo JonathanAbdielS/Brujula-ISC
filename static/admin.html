@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Registro · Brújula ISC</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    body { display: block; overflow-y: auto; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h2 { font: 700 1.15rem/1.2 var(--font-display); margin: 1.75rem 0 .6rem; }
+    .login { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .login input { padding: .6rem .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); min-width: 260px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+    .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; }
+    .stat b { display: block; font: 700 1.6rem/1.1 var(--font-display); }
+    .stat span { color: var(--muted); font-size: .85rem; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .9rem; }
+    th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 700; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    details.sesion { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: .5rem; padding: .5rem .8rem; }
+    details.sesion summary { cursor: pointer; }
+    .turno { padding: .35rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+    .turno .texto { white-space: pre-wrap; display: block; margin-top: .15rem; }
+    .turno .meta { color: var(--muted); font-size: .78rem; }
+    .err { color: var(--danger); }
+    .tag { background: var(--mark-soft); border-radius: 4px; padding: 0 .3rem; font-size: .78rem; margin-right: .25rem; }
+    @media (max-width: 700px) { .two { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="brand" style="margin-bottom:1rem">
+      <span class="brand-mark" aria-hidden="true">🧭</span>
+      <div><h1>Registro de conversaciones</h1><p>Brújula ISC · datos anónimos</p></div>
+    </header>
+
+    <form class="login" id="login">
+      <label for="token" class="sr-only">Token de administración</label>
+      <input id="token" type="password" placeholder="Token de administración" autocomplete="current-password" required>
+      <button class="primary" type="submit">Ver registro</button>
+      <a class="ghost" id="csv" href="#" hidden style="text-decoration:none;color:var(--ink)">Descargar CSV</a>
+      <span id="msg" class="err" aria-live="polite"></span>
+    </form>
+
+    <div id="contenido" hidden>
+      <h2>Resumen</h2>
+      <div class="stats" id="stats"></div>
+      <div class="two">
+        <div><h2>Respuestas por intención</h2><table id="intenciones"></table></div>
+        <div><h2>Herramientas usadas</h2><table id="herramientas"></table></div>
+      </div>
+      <h2>Últimas conversaciones</h2>
+      <div id="sesiones"></div>
+    </div>
+  </div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fecha = (iso) => new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" });
+let token = "";
+try { token = sessionStorage.getItem("brujula.admin") || ""; } catch {}
+
+function tabla(el, obj, col) {
+  const filas = Object.entries(obj);
+  el.innerHTML = `<tr><th>${col}</th><th>Cantidad</th></tr>` +
+    (filas.length ? filas.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("") : '<tr><td colspan="2">Sin datos</td></tr>');
+}
+
+async function cargar() {
+  const r = await fetch("/api/admin/resumen", { headers: { "X-Admin-Token": token } });
+  if (!r.ok) { $("#msg").textContent = (await r.json().catch(() => ({}))).detail || "Error"; $("#contenido").hidden = true; return; }
+  try { sessionStorage.setItem("brujula.admin", token); } catch {}
+  $("#msg").textContent = "";
+  const { resumen: s, sesiones } = await r.json();
+  const tarjetas = [
+    ["Conversaciones", s.sesiones], ["Visitantes distintos", s.visitantes], ["Preguntas", s.preguntas],
+    ["Cerradas con despedida o botón", s.sesiones_cerradas],
+    ["Tiempo medio (consultas)", s.latencia_promedio_ms ? (s.latencia_promedio_ms / 1000).toFixed(1) + " s" : "—"],
+    ["Valoradas útiles", s.valoraciones.utiles], ["Valoradas no útiles", s.valoraciones.no_utiles], ["Errores", s.errores],
+  ];
+  $("#stats").innerHTML = tarjetas.map(([t, v]) => `<div class="stat"><b>${esc(v)}</b><span>${t}</span></div>`).join("");
+  tabla($("#intenciones"), s.por_intencion, "Intención");
+  tabla($("#herramientas"), s.por_herramienta, "Herramienta");
+  $("#sesiones").innerHTML = sesiones.map((x) => `
+    <details class="sesion"><summary>${fecha(x.creada)} · ${x.mensajes} mensajes ${x.cerrada ? "· cerrada" : ""} <span class="meta">· ${esc(x.id.slice(0, 8))}</span></summary>
+      ${x.conversacion.map((m) => `<div class="turno"><div class="meta">${m.rol === "user" ? "Usuario" : "Brújula"} · ${fecha(m.ts)}
+        ${m.intencion ? `<span class="tag">${esc(m.intencion)}</span>` : ""}${m.herramientas.map((h) => `<span class="tag">${esc(h)}</span>`).join("")}
+        ${m.latencia_ms != null && m.rol === "assistant" ? `· ${(m.latencia_ms / 1000).toFixed(1)} s` : ""}
+        ${m.valor === 1 ? "· 👍" : m.valor === -1 ? "· 👎" : ""}</div>
+        ${m.error ? `<span class="err texto">Error: ${esc(m.error)}</span>` : `<span class="texto">${esc(m.contenido)}</span>`}</div>`).join("")}
+    </details>`).join("") || "<p>Aún no hay conversaciones.</p>";
+  $("#contenido").hidden = false;
+  $("#csv").hidden = false;
+}
+
+$("#login").addEventListener("submit", (e) => { e.preventDefault(); token = $("#token").value.trim(); cargar(); });
+$("#csv").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/api/admin/export.csv", { headers: { "X-Admin-Token": token } });
+  if (!r.ok) return;
+  const url = URL.createObjectURL(await r.blob());
+  Object.assign(document.createElement("a"), { href: url, download: "brujula-conversaciones.csv" }).click();
+  URL.revokeObjectURL(url);
+});
+if (token) { $("#token").value = token; cargar(); }
+</script>
+</body>
+</html>
