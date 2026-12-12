@@ -2,6 +2,8 @@
 import uuid
 
 import pytest
+
+llamadas: list = []
 from fastapi.testclient import TestClient
 
 
@@ -14,8 +16,10 @@ def cliente(tmp_path, monkeypatch):
     main._ventanas.clear()
 
     async def falso_responder(historial, forzar=None):   # sin Ollama: eco del contexto recibido
+        llamadas.append(forzar)
         return {"respuesta": f"Recibí {len(historial)} mensajes de contexto.",
                 "herramientas": [{"nombre": "consultar_reticula", "argumentos": {"semestre": 5}, "resultado": {}}]}
+    llamadas.clear()
     monkeypatch.setattr(main, "responder", falso_responder)
     with TestClient(main.app) as c:
         yield c
@@ -83,3 +87,16 @@ def test_panel_requiere_token(cliente):
 
 def test_paginas(cliente):
     assert cliente.get("/").is_success and cliente.get("/admin").is_success and cliente.get("/api/reticula").is_success
+
+
+def test_aclaracion_de_materia_sin_modelo(cliente):
+    r = _chat(cliente, _sid(), "¿Cuántos créditos tiene Cálculo?").json()
+    assert r["intencion"] == "aclaracion" and "Vectorial" in r["respuesta"] and llamadas == []
+
+
+def test_enrutador_elige_la_herramienta(cliente):
+    _chat(cliente, _sid(), "Aprobé de 1.º a 6.º semestre y el servicio social, ¿cuánto llevo?")
+    assert llamadas[-1] == {"nombre": "calcular_avance",
+                            "argumentos": {"semestres_completos": [1, 2, 3, 4, 5, 6], "servicio_social": True}}
+    _chat(cliente, _sid(), "¿Qué necesito para la residencia?")
+    assert llamadas[-1] is None                                   # sin regla: decide el modelo

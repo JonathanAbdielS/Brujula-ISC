@@ -62,6 +62,8 @@ TEMA_POR_HERRAMIENTA = {
 
 
 def tema_de(intencion: str | None, herramientas: list | None) -> str:
+    if intencion == "aclaracion":
+        return "Aclaración de materia"
     if intencion and intencion != "consulta":
         return "Cortesía y ayuda"
     for h in herramientas or []:

@@ -201,10 +201,24 @@ class Indice:
         for ranking in (lex[:50], sem):              # Reciprocal Rank Fusion
             for pos, (i, _) in enumerate(ranking):
                 puntaje[i] = puntaje.get(i, 0) + 1 / (60 + pos)
+        # frase exacta: "redes neuronales" pesa más que "redes" suelta (evita Redes de Computadoras)
+        frases = frases_clave(consulta)
+        for i in list(puntaje):
+            texto = " " + normalizar(self.frags[i]["texto"]) + " "
+            puntaje[i] += sum(2 / 60 for f in frases if f" {f} " in texto)
         if not puntaje and claves:                   # consulta general sobre una materia ("¿de qué trata?")
             puntaje = {i: 1.0 for i in candidatos}
-        mejores = sorted(puntaje, key=lambda i: -puntaje[i])[:k]
-        return [{**self.frags[i], "relevancia": round(puntaje[i], 4)} for i in mejores]
+        orden = sorted(puntaje, key=lambda i: -puntaje[i])
+        if not claves:                               # entre todas las materias: máx. 2 fragmentos por materia
+            por_materia: dict[str, int] = {}
+            filtrado = []
+            for i in orden:
+                c = self.frags[i]["clave"]
+                if por_materia.get(c, 0) < 2:
+                    filtrado.append(i)
+                    por_materia[c] = por_materia.get(c, 0) + 1
+            orden = filtrado
+        return [{**self.frags[i], "relevancia": round(puntaje[i], 4)} for i in orden[:k]]
 
     def seccion_completa(self, clave: str, seccion: str, limite: int = 4500) -> list[dict]:
         salida, total = [], 0
@@ -215,6 +229,16 @@ class Indice:
                 salida.append(f)
                 total += len(f["texto"])
         return salida
+
+
+def frases_clave(texto: str) -> list[str]:
+    """Pares de palabras con contenido consecutivas: "redes neuronales", "vision artificial"."""
+    palabras = [t for t in normalizar(texto).split() if len(t) > 2]
+    frases = []
+    for a, b in zip(palabras, palabras[1:]):
+        if a not in STOPWORDS and b not in STOPWORDS:
+            frases.append(f"{a} {b}")
+    return frases
 
 
 def seccion_de(texto: str) -> str | None:

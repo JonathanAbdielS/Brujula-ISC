@@ -19,6 +19,7 @@ from . import config, db
 from .agent import OllamaError, precalentar, responder
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+from .enrutador import enrutar
 from .intents import clasificar
 from .tools import FUNCIONES, RETICULA
 
@@ -129,11 +130,21 @@ async def chat(body: ChatIn, request: Request):
         return {"respuesta": intencion["respuesta"], "herramientas": [], "intencion": intencion["intencion"],
                 "fin": intencion["fin"], "mensaje_id": mid}
 
-    # 2) consulta: modelo + herramientas, con el historial como contexto
+    # 2) enrutador por reglas: entidades -> herramienta, o aclaración sin modelo
+    ruta = None if body.forzar else enrutar(pregunta)
+    if ruta and ruta["tipo"] == "aclaracion":
+        mid = db.guardar_mensaje(body.session_id, "assistant", ruta["respuesta"], intencion="aclaracion",
+                                 latencia_ms=int((time.perf_counter() - inicio) * 1000))
+        return {"respuesta": ruta["respuesta"], "herramientas": [], "intencion": "aclaracion", "fin": False,
+                "mensaje_id": mid}
+    forzar = body.forzar.model_dump() if body.forzar else (
+        {"nombre": ruta["herramienta"], "argumentos": ruta["argumentos"]} if ruta else None)
+
+    # 3) consulta: modelo + herramientas, con el historial como contexto
     historial = [{"role": m.role, "content": m.content[: config.MAX_MESSAGE_CHARS]}
                  for m in body.messages[-config.MAX_HISTORY:]]
     try:
-        r = await responder(historial, body.forzar.model_dump() if body.forzar else None)
+        r = await responder(historial, forzar)
     except OllamaError as exc:
         db.guardar_mensaje(body.session_id, "assistant", "", intencion="consulta",
                            latencia_ms=int((time.perf_counter() - inicio) * 1000),

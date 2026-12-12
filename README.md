@@ -34,7 +34,9 @@ Chatbot que orienta a aspirantes y estudiantes de **Ingeniería en Sistemas Comp
 ```
 Mensaje ─► Capa de intenciones ─┬─ saludo / ayuda / agradecimiento / despedida ─► respuesta inmediata
                                 │
-                                └─ consulta ─► Modelo (con historial) ─¿necesita datos?─► Herramientas (Python)
+                                └─ consulta ─► Enrutador (entidades) ─┬─ materia ambigua ─► pregunta cuál
+                                                                      │
+                                               (herramienta elegida o └─► Modelo (con historial) ─¿necesita datos?─► Herramientas (Python)
                                                      ▲                                  · retícula, avance, especialidad
                                                      │                                  · RAG: programas oficiales (PDF)
                                                      └──────────── resultado JSON ◄─────────────┘
@@ -45,14 +47,15 @@ Mensaje ─► Capa de intenciones ─┬─ saludo / ayuda / agradecimiento / d
 ## 3. Funciones
 
 1. **Capa de intenciones** (`app/intents.py`): normaliza el texto, quita relleno y detecta saludo, ayuda, agradecimiento y despedida. Si el mensaje trae además una consulta ("gracias, ¿y en 7.º?"), pasa al modelo.
-2. **`consultar_reticula`**: materias por semestre (1.º a 10.º), clave, créditos, horas y liga al programa oficial. Si el nombre es ambiguo ("Cálculo", "Lenguajes y Autómatas") devuelve las opciones para que el bot pregunte cuál.
-3. **`calcular_avance`**: créditos de 260, porcentaje, pendientes y si cumple el 70 % (servicio social) y el 80 % (residencia). No cuenta materias ambiguas o inexistentes y lo avisa.
-4. **`recomendar_especialidad`**: explica la especialidad vigente y compara intereses con cinco perfiles profesionales.
-5. **`buscar_en_programas` (RAG)**: responde de qué trata una materia, su temario, competencias, prácticas, evaluación o bibliografía, y en qué materia se ve un tema, usando sólo fragmentos de los PDF oficiales y citando sección y unidad.
-6. **Verificación de la respuesta**: el *prompt* incluye la lista cerrada de las 51 materias, y si el modelo escribe una lista de materias con alguna que no existe, ese renglón se quita y queda registrado en la traza.
-7. **Contexto**: el historial de la conversación se envía al modelo, que resuelve referencias como "¿y en el siguiente?" o "¿cuántos créditos tiene?". Se conserva al recargar la página.
-8. **Cierre**: despedida, tarjeta de conversación terminada y botón **Nueva conversación**.
-9. **Registro, valoraciones y monitoreo**: cada pregunta y respuesta se guarda de forma anónima con intención, tema, herramientas, tiempo, errores, dispositivo, sistema y navegador; el usuario puede marcar si una respuesta le sirvió. El panel `/admin` muestra cuándo lo usan (por día y por hora), qué preguntan (por tema y herramienta), desde dónde (dispositivo, sistema, navegador), las respuestas mal valoradas y cada conversación; exporta CSV.
+2. **Enrutador por reglas** (`app/enrutador.py`): reconoce entidades en la pregunta (semestres con ordinales, rangos como "de 1.º a 6.º" o "hasta 4.º", materias por nombre, clave o alias, servicio social y residencia respetando negaciones como "me falta…") y llama directo a la herramienta correcta. Si la materia es ambigua ("Cálculo"), pregunta cuál sin usar el modelo. Lo que no reconoce lo decide el modelo.
+3. **`consultar_reticula`**: materias por semestre (1.º a 10.º), clave, créditos, horas y liga al programa oficial. Si el nombre es ambiguo ("Cálculo", "Lenguajes y Autómatas") devuelve las opciones para que el bot pregunte cuál.
+4. **`calcular_avance`**: créditos de 260, porcentaje, pendientes y si cumple el 70 % (servicio social) y el 80 % (residencia). No cuenta materias ambiguas o inexistentes y lo avisa.
+5. **`recomendar_especialidad`**: explica la especialidad vigente y compara intereses con cinco perfiles profesionales.
+6. **`buscar_en_programas` (RAG)**: responde de qué trata una materia, su temario, competencias, prácticas, evaluación o bibliografía, y en qué materia se ve un tema, usando sólo fragmentos de los PDF oficiales y citando sección y unidad.
+7. **Verificación de la respuesta**: el *prompt* incluye la lista cerrada de las 51 materias, y si el modelo escribe una lista de materias con alguna que no existe, ese renglón se quita y queda registrado en la traza.
+8. **Contexto**: el historial de la conversación se envía al modelo, que resuelve referencias como "¿y en el siguiente?" o "¿cuántos créditos tiene?". Se conserva al recargar la página.
+9. **Cierre**: despedida, tarjeta de conversación terminada y botón **Nueva conversación**.
+10. **Registro, valoraciones y monitoreo**: cada pregunta y respuesta se guarda de forma anónima con intención, tema, herramientas, tiempo, errores, dispositivo, sistema y navegador; el usuario puede marcar si una respuesta le sirvió. El panel `/admin` muestra cuándo lo usan (por día y por hora), qué preguntan (por tema y herramienta), desde dónde (dispositivo, sistema, navegador), las respuestas mal valoradas y cada conversación; exporta CSV.
 
 ## 4. Preguntas de ejemplo
 
@@ -88,7 +91,7 @@ uvicorn app.main:app --reload --port 8010
 ```bash
 pip install -r requirements-dev.txt
 python scripts/indexar_programas.py      # construye el índice RAG (descarga los 51 PDF)
-python -m pytest -q                      # 64 pruebas: herramientas, intenciones, RAG, verificación, API, monitoreo
+python -m pytest -q                      # 88 pruebas: herramientas, intenciones, enrutador, RAG, verificación, API, monitoreo
 python tests/evaluar.py                  # 20 preguntas al bot real → docs/verificacion.md
 ```
 
@@ -98,6 +101,7 @@ Despliegue en la VPS: ver [DEPLOY.md](DEPLOY.md).
 ```
 app/
   intents.py    capa de intenciones (reglas)
+  enrutador.py  entidades (semestres, materias, trámites) -> herramienta o aclaración
   agent.py      prompt de sistema y bucle modelo + herramientas
   tools.py      herramientas (lógica determinista)
   rag.py        fragmentado de PDF, BM25, embeddings y fusión RRF

@@ -65,3 +65,20 @@ def test_sin_indice_pide_solo_la_liga():
     rag.usar_indice(None)
     r = tools.buscar_en_programas("temario", "Visión Artificial")
     assert r["disponible"] is False and r["programa_oficial"].endswith(".pdf")
+
+
+def test_frase_exacta_y_diversidad_entre_materias():
+    redes = tools.buscar_materias("Redes de Computadoras")[0]
+    profundo = tools.buscar_materias("Aprendizaje Profundo")[0]
+    t_redes = ("2. Presentación\nLas redes de datos, redes LAN y redes WAN. Diseño de redes y redes inalámbricas.\n"
+               "6. Temario\n1 Redes\n1.1. Modelos de redes OSI y TCP/IP.\n2 Redes conmutadas\n2.1. Redes Ethernet.\n")
+    t_prof = ("2. Presentación\nAplica redes neuronales profundas a problemas de visión y lenguaje.\n"
+              "6. Temario\n1 Redes neuronales\n1.1. Perceptrón multicapa.\n2 Redes convolucionales\n2.1. Capas.\n")
+    ind = rag.Indice(rag.fragmentos_de_programa(t_redes, redes) + rag.fragmentos_de_programa(t_prof, profundo))
+    rag.usar_indice(ind)
+    try:
+        r = tools.buscar_en_programas("¿En qué materia se ven las redes neuronales?")
+        assert r["materias_en_resultados"][0] == "Aprendizaje Profundo"
+        assert sum(f["materia"] == "Redes de Computadoras" for f in r["fragmentos"]) <= 2
+    finally:
+        rag.usar_indice(None)

@@ -149,6 +149,23 @@ Guárdalas en `docs/capturas/` y súbelas al repositorio.
 
 ---
 
+## Actualizar a la versión 3.2 (enrutador por reglas)
+
+Agrega el enrutador que reconoce semestres, materias y trámites en la pregunta y elige la herramienta sin depender del modelo, aclara materias ambiguas al instante y mejora la búsqueda entre materias del RAG. No cambia `.env` ni el índice.
+
+1. En tu computadora: copia `brujula-isc-v3.2.zip` encima del repositorio, `git add .`, `git commit -m "v3.2: enrutador por reglas"`, `git push`.
+2. En la VPS:
+   ```bash
+   cd /opt/brujula-isc
+   git pull
+   pm2 restart brujula-isc
+   pm2 logs brujula-isc --lines 30      # espera "Prompt precalentado en Ollama" y sal con Ctrl+C
+   venv/bin/python -m pytest -q         # deben salir 88 passed
+   venv/bin/python tests/evaluar.py
+   ```
+
+---
+
 ## Actualizar a la versión 3.1 (velocidad en CPU)
 
 Corrige el error 503 por tiempo de espera: *prompt* más corto, prefijo en la caché de Ollama al arrancar, resultados del RAG más compactos, tope de tokens por respuesta y espera de 280 s.
